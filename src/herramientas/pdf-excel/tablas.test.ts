@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aCelda, nombresDeHoja, normalizarTabla, unirTablas, type Tabla } from './tablas'
+import { aCelda, incorporarPagina, nombresDeHoja, normalizarTabla, unirTablas, type Tabla } from './tablas'
 
 const t = (nombre: string, encabezados: string[], filas: string[][], paginas = [1]): Tabla => ({ nombre, encabezados, filas, paginas })
 
@@ -55,5 +55,41 @@ describe('aCelda', () => {
     expect(aCelda('1.500')).toEqual({ type: Number, value: 1500 })
     expect(aCelda('00123')).toEqual({ type: String, value: '00123' })
     expect(aCelda('')).toBeNull()
+  })
+})
+
+describe('incorporarPagina', () => {
+  const pag1 = incorporarPagina([], [{ nombre: 'Stock', encabezados: ['Nro', 'COLOR', 'Precio'], filas: [['1', 'ROJO', '10']], continuaAnterior: false }], 1)
+
+  it('une a la tabla anterior la que continúa en la página siguiente, aunque cambie el nombre', () => {
+    const r = incorporarPagina(
+      pag1,
+      [
+        { nombre: 'Inventario', encabezados: ['Nro', 'Color', 'Precio'], filas: [['Nro', 'COLOR', 'Precio'], ['2', 'AZUL', '20']], continuaAnterior: true },
+        { nombre: 'Otra', encabezados: ['X'], filas: [['y']], continuaAnterior: false },
+      ],
+      2,
+    )
+    expect(r).toHaveLength(2)
+    expect(r[0].nombre).toBe('Stock')
+    expect(r[0].filas).toEqual([
+      ['1', 'ROJO', '10'],
+      ['2', 'AZUL', '20'],
+    ])
+    expect(r[0].paginas).toEqual([1, 2])
+    expect(pag1[0].filas).toHaveLength(1) // no modifica lo recibido
+  })
+
+  it('si la continuación trae más columnas, amplía la tabla', () => {
+    const r = incorporarPagina(pag1, [{ nombre: 'x', encabezados: ['Nro', 'COLOR', 'Precio', 'Obs'], filas: [['2', 'AZUL', '20', 'ok']], continuaAnterior: true }], 2)
+    expect(r[0].encabezados).toEqual(['Nro', 'COLOR', 'Precio', 'Obs'])
+    expect(r[0].filas).toEqual([
+      ['1', 'ROJO', '10', ''],
+      ['2', 'AZUL', '20', 'ok'],
+    ])
+  })
+
+  it('sin tabla previa, "continúa" crea una tabla nueva', () => {
+    expect(incorporarPagina([], [{ nombre: 'x', encabezados: ['a'], filas: [['1']], continuaAnterior: true }], 3)).toHaveLength(1)
   })
 })

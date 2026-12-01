@@ -22,6 +22,45 @@ export function normalizarTabla(t: Tabla): Tabla | null {
   return filas.length ? { ...t, encabezados, filas } : null
 }
 
+/** Tabla tal como la devuelve /api/pdf-excel para una página. */
+export interface TablaPagina {
+  nombre: string
+  encabezados: string[]
+  filas: string[][]
+  /** La IA indica que sigue la última tabla de la página anterior. */
+  continuaAnterior?: boolean
+}
+
+const igualesSinMayusculas = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((x, i) => x.trim().toLowerCase() === (b[i] ?? '').trim().toLowerCase())
+
+/**
+ * Suma las tablas de una página a las ya extraídas. La primera tabla de la página, si continúa la
+ * anterior, se agrega a esa tabla (con sus encabezados) en vez de crear otra hoja. Devuelve un
+ * arreglo nuevo, sin modificar el recibido.
+ */
+export function incorporarPagina(acumuladas: Tabla[], nuevas: TablaPagina[], pagina: number): Tabla[] {
+  const res = acumuladas.map((t) => ({ ...t, filas: [...t.filas], paginas: [...t.paginas] }))
+  nuevas.forEach((t, k) => {
+    const n = normalizarTabla({ nombre: t.nombre, encabezados: t.encabezados, filas: t.filas, paginas: [pagina] })
+    if (!n) return
+    const ultima = res[res.length - 1]
+    if (k === 0 && t.continuaAnterior && ultima) {
+      const ancho = Math.max(ultima.encabezados.length, n.encabezados.length)
+      const ajustar = (f: string[]) => Array.from({ length: ancho }, (_, i) => f[i] ?? '')
+      ultima.encabezados = ajustar(ultima.encabezados).map((e, i) => e || n.encabezados[i] || `Columna ${i + 1}`)
+      ultima.filas = ultima.filas.map(ajustar)
+      // Si la página repitió la fila de títulos como datos, se descarta.
+      const filas = n.filas.filter((f) => !igualesSinMayusculas(f, ultima.encabezados))
+      ultima.filas.push(...filas.map(ajustar))
+      if (!ultima.paginas.includes(pagina)) ultima.paginas.push(pagina)
+    } else {
+      res.push(n)
+    }
+  })
+  return res
+}
+
 /** Une las tablas con los mismos encabezados (p. ej. una tabla que sigue en varias páginas). */
 export function unirTablas(tablas: Tabla[]): Tabla[] {
   const porClave = new Map<string, Tabla>()

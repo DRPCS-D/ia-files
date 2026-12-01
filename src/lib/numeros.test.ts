@@ -23,7 +23,12 @@ describe('aNumero', () => {
     expect(aNumero(entrada)).toBe(esperado)
   })
 
-  it.each(['', 'abc', '001234', '12%', '1.2.3', '12-34', 'A123', '1.234,5,6', '12.', '1234567890123456'])('%s no es número', (s) => {
+  it('acepta espacios como separador de miles', () => {
+    expect(aNumero('1 234 567')).toBe(1234567)
+    expect(aNumero('Gs. 1 500 000')).toBe(1500000)
+  })
+
+  it.each(['', 'abc', '001234', '12%', '1.2.3', '12-34', 'A123', '1.234,5,6', '12.', '1234567890123456', '2.020 278666', '2023 903170', '12 5'])('%s no es número', (s) => {
     expect(aNumero(s)).toBeNull()
   })
 })

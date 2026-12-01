@@ -11,9 +11,9 @@ import { SubirArchivo } from '@/components/ui/subir-archivo'
 import { useAuth } from '@/hooks/useAuth'
 import { ErrorApi, finalizarUso, iniciarUso, llamarApi } from '@/lib/api'
 import { abrirPdf, cerrarPdf, descargar, itemsDePagina, leerArchivo, sinExtension } from '@/lib/pdf'
-import { reconstruirLineas } from '@/lib/textoPdf'
+import { textoParaIA } from '@/lib/textoPdf'
 import { generarXlsx } from './generarXlsx'
-import { normalizarTabla, unirTablas, type Tabla } from './tablas'
+import { incorporarPagina, unirTablas, type Tabla, type TablaPagina } from './tablas'
 
 const MAX_PAGINAS = 200
 /** Errores que cortan el proceso (no tiene sentido seguir con las demás páginas). */
@@ -100,7 +100,7 @@ export default function PdfExcel() {
       return
     }
 
-    const encontradas: Tabla[] = []
+    let encontradas: Tabla[] = []
     const fallidas: number[] = []
     let fatal: string | null = null
     let previos: string[] = []
@@ -109,9 +109,9 @@ export default function PdfExcel() {
       if (cancelar.current) break
       setActual(p - desde)
       try {
-        const texto = reconstruirLineas(await itemsDePagina(doc.current, p)).join('\n')
+        const texto = textoParaIA(await itemsDePagina(doc.current, p))
         if (!texto.trim()) continue
-        let r: { tablas: Omit<Tabla, 'paginas'>[] } | null = null
+        let r: { tablas: TablaPagina[] } | null = null
         for (let intento = 0; intento < 2 && !r; intento++) {
           try {
             r = await llamarApi('pdf-excel', { usoToken, pagina: p, texto, encabezadosPrevios: previos })
@@ -119,10 +119,7 @@ export default function PdfExcel() {
             if (intento === 1 || (e instanceof ErrorApi && CODIGOS_FATALES.includes(e.codigo))) throw e
           }
         }
-        for (const t of r?.tablas ?? []) {
-          const n = normalizarTabla({ ...t, paginas: [p] })
-          if (n) encontradas.push(n)
-        }
+        encontradas = incorporarPagina(encontradas, r?.tablas ?? [], p)
         if (encontradas.length) previos = encontradas[encontradas.length - 1].encabezados
         setTablas([...encontradas])
       } catch (e) {

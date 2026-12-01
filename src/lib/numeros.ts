@@ -11,7 +11,12 @@ export function aNumero(valor: unknown): number | null {
 
   // Símbolos de moneda al principio o al final.
   s = s.replace(/^(?:gs\.?|₲|us\$|usd|\$|€|r\$)\s*/i, '').replace(/\s*(?:gs\.?|₲|usd|\$|€)$/i, '')
-  s = s.replace(/\s/g, '')
+  // Espacios internos: solo valen como separador de miles ("1 234 567"). Dos valores separados por un
+  // espacio ("2.020 278666") no son un número.
+  if (/\s/.test(s)) {
+    if (!/^[-+(]?\d{1,3}(?: \d{3})+(?:[.,]\d+)?\)?$/.test(s)) return null
+    s = s.replace(/ /g, '')
+  }
   let negativo = false
   if (/^\(.*\)$/.test(s)) {
     negativo = true
