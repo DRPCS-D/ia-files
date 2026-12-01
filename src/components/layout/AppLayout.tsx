@@ -1,13 +1,12 @@
-import { ChevronDown, Gauge, KeyRound, LogOut, RefreshCw } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Gauge, KeyRound, LogOut, RefreshCw } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { CambiarMiPasswordModal } from '@/components/cuenta/CambiarMiPasswordModal'
 import { Button } from '@/components/ui/button'
 import { ThemeToggle } from '@/components/ui/theme-toggle'
 import { useAuth } from '@/hooks/useAuth'
 import { useForzarActualizacion } from '@/hooks/useTabla'
-import { HERRAMIENTAS } from '@/herramientas/registro'
 import { ROL_LABEL } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
 
@@ -17,9 +16,12 @@ interface ItemNav {
   end: boolean
 }
 
-const NAV_INICIO: ItemNav = { to: '/', label: 'Inicio', end: true }
-const NAV_HISTORIAL: ItemNav = { to: '/historial', label: 'Historial', end: false }
-const NAV_MAS_ADMIN = [{ to: '/usuarios', label: 'Usuarios' }]
+/** Menú superior: las herramientas se abren desde Inicio. Usuarios solo lo ve el admin. */
+const NAV_TODOS: ItemNav[] = [
+  { to: '/', label: 'Inicio', end: true },
+  { to: '/historial', label: 'Historial', end: false },
+]
+const NAV_ADMIN: ItemNav[] = [{ to: '/usuarios', label: 'Usuarios', end: false }]
 
 /** "Usos: 12 / 50" del mes en curso. */
 function IndicadorUsos() {
@@ -39,70 +41,6 @@ function IndicadorUsos() {
   )
 }
 
-/** Menú desplegable con las secciones que se usan menos. */
-function MenuMas({ items }: { items: { to: string; label: string }[] }) {
-  const [abierto, setAbierto] = useState(false)
-  const raiz = useRef<HTMLDivElement>(null)
-  const { pathname } = useLocation()
-  const activo = items.some((i) => pathname === i.to || pathname.startsWith(`${i.to}/`))
-
-  useEffect(() => {
-    if (!abierto) return
-    const fuera = (e: MouseEvent) => {
-      if (!raiz.current?.contains(e.target as Node)) setAbierto(false)
-    }
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setAbierto(false)
-    document.addEventListener('mousedown', fuera)
-    document.addEventListener('keydown', esc)
-    return () => {
-      document.removeEventListener('mousedown', fuera)
-      document.removeEventListener('keydown', esc)
-    }
-  }, [abierto])
-
-  return (
-    <div ref={raiz} className="relative shrink-0">
-      <button
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={abierto}
-        onClick={() => setAbierto((v) => !v)}
-        className={cn(
-          'flex items-center gap-1 rounded-md px-3 py-1.5 text-sm transition-colors',
-          activo || abierto
-            ? 'bg-accent font-medium text-accent-foreground'
-            : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-        )}
-      >
-        Más <ChevronDown className={cn('size-3.5 transition-transform', abierto && 'rotate-180')} />
-      </button>
-      {abierto && (
-        <div
-          role="menu"
-          className="absolute right-0 top-full z-50 mt-1.5 w-44 rounded-md border border-border bg-card p-1 shadow-lg sm:left-0 sm:right-auto"
-        >
-          {items.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              role="menuitem"
-              onClick={() => setAbierto(false)}
-              className={({ isActive }) =>
-                cn(
-                  'block rounded-sm px-3 py-2 text-sm',
-                  isActive ? 'bg-accent font-medium text-accent-foreground' : 'text-foreground hover:bg-accent',
-                )
-              }
-            >
-              {item.label}
-            </NavLink>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
 function EnlaceNav({ item }: { item: ItemNav }) {
   return (
     <NavLink to={item.to} end={item.end} className={({ isActive }) => claseLink(isActive)}>
@@ -118,17 +56,12 @@ const claseLink = (isActive: boolean) =>
   )
 
 export default function AppLayout() {
-  const { usuario, nombre, rol, esAdmin, puedeUsar, signOut } = useAuth()
+  const { usuario, nombre, rol, esAdmin, signOut } = useAuth()
   const navigate = useNavigate()
   const [modalPassword, setModalPassword] = useState(false)
   const { forzando, forzar } = useForzarActualizacion()
 
-  const NAV: ItemNav[] = [
-    NAV_INICIO,
-    ...HERRAMIENTAS.filter((h) => puedeUsar(h.id)).map((h) => ({ to: `/herramientas/${h.ruta}`, label: h.nombre, end: false })),
-    NAV_HISTORIAL,
-  ]
-  const MAS = esAdmin ? NAV_MAS_ADMIN : []
+  const NAV = esAdmin ? [...NAV_TODOS, ...NAV_ADMIN] : NAV_TODOS
 
   useEffect(() => {
     if (!usuario) navigate('/login', { replace: true })
@@ -140,16 +73,15 @@ export default function AppLayout() {
     <div className="min-h-screen bg-background">
       <header className="sticky top-0 z-40 border-b border-border bg-card/85 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-7xl items-center gap-4 px-4 sm:px-6">
-          <span className="flex min-w-0 items-center gap-2">
-            <img src="/logo.svg" alt="" className="size-7 shrink-0 rounded-md" />
+          <Link to="/" className="flex min-w-0 items-center gap-2">
+            <img src="/logo.svg" alt="" className="size-7 shrink-0" />
             <span className="truncate text-sm font-semibold text-foreground">IA Files</span>
-          </span>
+          </Link>
 
           <nav className="ml-2 hidden items-center gap-1 sm:flex">
             {NAV.map((item) => (
               <EnlaceNav key={item.to} item={item} />
             ))}
-            {MAS.length > 0 && <MenuMas items={MAS} />}
           </nav>
 
           <div className="ml-auto flex items-center gap-2">
@@ -189,7 +121,6 @@ export default function AppLayout() {
               <EnlaceNav key={item.to} item={item} />
             ))}
           </div>
-          {MAS.length > 0 && <MenuMas items={MAS} />}
         </nav>
       </header>
 
