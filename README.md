@@ -4,7 +4,7 @@ App web con herramientas que usan inteligencia artificial (API de OpenAI), cada 
 
 | Herramienta | Qué hace | IA |
 |---|---|---|
-| **PDF a Excel** | Detecta las tablas de un PDF digital y las baja a un `.xlsx` (una hoja por tabla, opción de unir las que siguen en varias páginas). | Sí: una llamada por página. |
+| **PDF a Excel** | Detecta las tablas de un PDF digital y las baja a un `.xlsx` (una hoja por tabla, opción de unir las que siguen en varias páginas). Incluye opcionalmente títulos y totales, y comprueba que las sumas coincidan. | Sí: una llamada por página. |
 | **PDF precios** | Con un catálogo PDF y una lista de precios Excel, escribe el precio junto a cada código del catálogo y genera un PDF nuevo + un Excel resumen. | Solo opcional, para detectar las columnas de la lista. La ubicación de códigos y el estampado se hacen en el navegador. |
 
 Usuarios, permisos por herramienta, límites de uso mensuales e historial viven en **Google Sheets** (vía Apps Script).

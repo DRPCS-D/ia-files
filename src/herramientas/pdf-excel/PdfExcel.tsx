@@ -1,7 +1,8 @@
-import { AlertTriangle, Download, Loader2, Play, RotateCcw, Square, Table2 } from 'lucide-react'
+import { CheckCircle2, Download, Loader2, Play, RotateCcw, Square, Table2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
+import { Aviso } from '@/components/ui/aviso'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ErrorBox } from '@/components/ui/estado'
@@ -12,10 +13,10 @@ import { useAuth } from '@/hooks/useAuth'
 import { ErrorApi, finalizarUso, iniciarUso, llamarApi } from '@/lib/api'
 import { abrirPdf, cerrarPdf, descargar, itemsDePagina, leerArchivo, sinExtension } from '@/lib/pdf'
 import { textoParaIA } from '@/lib/textoPdf'
+import { MAX_PAGINAS_USO } from '../limites'
 import { generarXlsx } from './generarXlsx'
-import { incorporarPagina, unirTablas, type Tabla, type TablaPagina } from './tablas'
+import { incorporarPagina, unirTablas, verificarTotales, type Tabla, type TablaPagina } from './tablas'
 
-const MAX_PAGINAS = 200
 /** Errores que cortan el proceso (no tiene sentido seguir con las demás páginas). */
 const CODIGOS_FATALES = ['SESION', 'USO', 'LIMITE', 'PERMISO']
 
@@ -34,6 +35,7 @@ export default function PdfExcel() {
   const [tablas, setTablas] = useState<Tabla[]>([])
   const [paginasConError, setPaginasConError] = useState<number[]>([])
   const [unir, setUnir] = useState(true)
+  const [conExtras, setConExtras] = useState(true)
   const doc = useRef<PDFDocumentProxy | null>(null)
   const cancelar = useRef(false)
 
@@ -57,7 +59,7 @@ export default function PdfExcel() {
         doc.current = d
         setTotalPaginas(d.numPages)
         setDesde(1)
-        setHasta(Math.min(d.numPages, MAX_PAGINAS))
+        setHasta(Math.min(d.numPages, MAX_PAGINAS_USO))
         let hayTexto = false
         for (let p = 1; p <= Math.min(3, d.numPages) && !hayTexto; p++) {
           hayTexto = (await itemsDePagina(d, p)).some((i) => i.str.trim())
@@ -80,7 +82,7 @@ export default function PdfExcel() {
 
   const resultado = useMemo(() => (unir ? unirTablas(tablas) : tablas), [tablas, unir])
   const cantidad = Math.max(0, hasta - desde + 1)
-  const rangoValido = desde >= 1 && hasta <= totalPaginas && desde <= hasta && cantidad <= MAX_PAGINAS
+  const rangoValido = desde >= 1 && hasta <= totalPaginas && desde <= hasta && cantidad <= MAX_PAGINAS_USO
 
   async function convertir() {
     if (!archivo || !doc.current || !rangoValido) return
@@ -148,18 +150,20 @@ export default function PdfExcel() {
   async function bajarExcel() {
     if (!archivo || !resultado.length) return
     try {
-      descargar(await generarXlsx(resultado), `${sinExtension(archivo.name)}.xlsx`)
+      descargar(await generarXlsx(resultado, conExtras), `${sinExtension(archivo.name)}.xlsx`)
     } catch {
       toast.error('No se pudo generar el Excel.')
     }
   }
 
   const procesando = fase === 'procesando'
+  const hayExtras = resultado.some((t) => t.titulos?.length || t.totales?.length)
 
   return (
     <div className="space-y-5">
       <SubirArchivo
         titulo="Elige el PDF a convertir"
+        descripcion={`Arrastra el archivo aquí o haz clic para elegirlo. Hasta ${MAX_PAGINAS_USO} páginas por conversión.`}
         extensiones={['.pdf']}
         archivo={archivo}
         onArchivo={setArchivo}
@@ -174,11 +178,17 @@ export default function PdfExcel() {
       )}
 
       {sinTexto && fase !== 'leyendo' && archivo && (
-        <p className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 px-4 py-3 text-sm text-foreground">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
+        <Aviso>
           Las primeras páginas no tienen texto seleccionable (¿es un PDF escaneado?). Esta herramienta trabaja con PDFs
           digitales; es probable que no encuentre tablas.
-        </p>
+        </Aviso>
+      )}
+
+      {(fase === 'listo' || fase === 'terminado') && totalPaginas > MAX_PAGINAS_USO && (
+        <Aviso>
+          El PDF tiene {totalPaginas} páginas y el máximo es {MAX_PAGINAS_USO} por conversión. Usa «Desde» y «Hasta» para
+          convertirlo por partes; cada parte cuenta como 1 uso.
+        </Aviso>
       )}
 
       {(fase === 'listo' || fase === 'terminado') && archivo && (
@@ -196,7 +206,7 @@ export default function PdfExcel() {
           <Button onClick={convertir} disabled={!rangoValido || sinUsos}>
             {fase === 'terminado' ? <RotateCcw /> : <Play />} {fase === 'terminado' ? 'Convertir de nuevo' : 'Convertir'}
           </Button>
-          {!rangoValido && <p className="w-full text-xs text-destructive">Rango inválido (máximo {MAX_PAGINAS} páginas por uso).</p>}
+          {!rangoValido && <p className="w-full text-xs text-destructive">Rango inválido (máximo {MAX_PAGINAS_USO} páginas por uso).</p>}
           {sinUsos && <p className="w-full text-xs text-destructive">Alcanzaste tu límite de usos de este mes.</p>}
         </div>
       )}
@@ -237,13 +247,22 @@ export default function PdfExcel() {
                 <input type="checkbox" className="size-4 accent-primary" checked={unir} onChange={(e) => setUnir(e.target.checked)} />
                 Unir tablas con los mismos encabezados
               </label>
+              {hayExtras && (
+                <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
+                  <input type="checkbox" className="size-4 accent-primary" checked={conExtras} onChange={(e) => setConExtras(e.target.checked)} />
+                  Incluir títulos y totales
+                </label>
+              )}
               <Button onClick={bajarExcel}>
                 <Download /> Descargar Excel
               </Button>
             </div>
           </div>
           {resultado.map((t, i) => (
-            <VistaTabla key={i} tabla={t} />
+            <div key={i} className="space-y-2">
+              <ControlTotales tabla={t} />
+              <VistaTabla tabla={t} conExtras={conExtras} />
+            </div>
           ))}
         </section>
       )}
@@ -251,8 +270,27 @@ export default function PdfExcel() {
   )
 }
 
-function VistaTabla({ tabla }: { tabla: Tabla }) {
+/** Resultado de comparar las sumas de las filas con los totales del PDF. */
+function ControlTotales({ tabla }: { tabla: Tabla }) {
+  const numero = (n: number) => n.toLocaleString('es-PY', { maximumFractionDigits: 4 })
+  return verificarTotales(tabla).map((c) =>
+    c.coincide ? (
+      <p key={c.columna} className="flex items-center gap-2 text-sm text-success">
+        <CheckCircle2 className="size-4 shrink-0" /> La suma de «{c.columna}» coincide con el total del PDF: {numero(c.total)}
+      </p>
+    ) : (
+      <Aviso key={c.columna}>
+        La suma de «{c.columna}» es {numero(c.suma)} y el total del PDF es {numero(c.total)}. Revisa si faltan o sobran filas
+        (también pasa si el PDF tiene subtotales o descuentos).
+      </Aviso>
+    ),
+  )
+}
+
+function VistaTabla({ tabla, conExtras }: { tabla: Tabla; conExtras: boolean }) {
   const MAX = 8
+  const titulos = conExtras ? (tabla.titulos ?? []) : []
+  const totales = conExtras ? (tabla.totales ?? []) : []
   return (
     <div className="overflow-hidden rounded-lg border border-border bg-card">
       <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-2">
@@ -261,6 +299,15 @@ function VistaTabla({ tabla }: { tabla: Tabla }) {
           {tabla.filas.length} filas · pág. {tabla.paginas.length > 3 ? `${tabla.paginas[0]}–${tabla.paginas[tabla.paginas.length - 1]}` : tabla.paginas.join(', ')}
         </span>
       </div>
+      {titulos.length > 0 && (
+        <div className="border-b border-border px-4 py-2 text-xs text-muted-foreground">
+          {titulos.map((t, i) => (
+            <p key={i} className={i === 0 ? 'font-semibold text-foreground' : undefined}>
+              {t}
+            </p>
+          ))}
+        </div>
+      )}
       <div className="overflow-x-auto">
         <table className="w-full text-xs">
           <thead>
@@ -283,6 +330,19 @@ function VistaTabla({ tabla }: { tabla: Tabla }) {
               </tr>
             ))}
           </tbody>
+          {totales.length > 0 && (
+            <tfoot>
+              {totales.map((f, i) => (
+                <tr key={i} className="border-t-2 border-border font-semibold text-foreground">
+                  {f.map((c, j) => (
+                    <td key={j} className="whitespace-nowrap px-3 py-1.5">
+                      {c}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tfoot>
+          )}
         </table>
       </div>
       {tabla.filas.length > MAX && (

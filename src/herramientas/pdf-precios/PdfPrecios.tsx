@@ -1,6 +1,7 @@
 import { Download, FileSpreadsheet, Loader2, Sparkles, Wand2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { Aviso } from '@/components/ui/aviso'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ErrorBox } from '@/components/ui/estado'
@@ -12,6 +13,7 @@ import { finalizarUso, iniciarUso, llamarApi } from '@/lib/api'
 import { formatearPrecio, type FormatoPrecio } from '@/lib/numeros'
 import { abrirPdf, cerrarPdf, descargar, itemsDePagina, leerArchivo, sinExtension } from '@/lib/pdf'
 import type { ItemTexto } from '@/lib/textoPdf'
+import { MAX_PAGINAS_USO } from '../limites'
 import { buscarEnPagina, resumir } from './buscarCodigos'
 import { estamparPrecios, type Posicion } from './estamparPrecios'
 import { construirMapa, detectarColumnas, leerLista, type HojaLista } from './lista'
@@ -213,6 +215,8 @@ export default function PdfPrecios() {
   }
 
   const listo = !!paginas && !!resumen && resumen.ocurrencias > 0
+  // El servidor rechaza reservar un uso para más páginas: se avisa antes y se bloquean las acciones que lo reservan.
+  const excedeLimite = !!paginas && paginas.length > MAX_PAGINAS_USO
 
   return (
     <div className="space-y-5">
@@ -221,6 +225,7 @@ export default function PdfPrecios() {
           <p className="text-sm font-medium text-foreground">1. Catálogo</p>
           <SubirArchivo
             titulo="Catálogo en PDF"
+            descripcion={`Arrastra el archivo aquí o haz clic para elegirlo. Hasta ${MAX_PAGINAS_USO} páginas.`}
             extensiones={['.pdf']}
             maxMb={150}
             archivo={pdf}
@@ -254,11 +259,18 @@ export default function PdfPrecios() {
         </div>
       </div>
 
+      {excedeLimite && (
+        <Aviso>
+          El catálogo tiene {paginas.length} páginas y el máximo es {MAX_PAGINAS_USO}. Puedes ver las coincidencias y descargar
+          el resumen, pero para generar el PDF con precios divide el catálogo en partes de hasta {MAX_PAGINAS_USO} páginas.
+        </Aviso>
+      )}
+
       {hoja && (
         <section className="space-y-4 rounded-lg border border-border bg-card p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-foreground">3. Columnas de la lista</h2>
-            <Button variant="outline" size="sm" onClick={detectarConIA} disabled={!!ocupado || (sinUsos && !usoIniciado) || !pdf}>
+            <Button variant="outline" size="sm" onClick={detectarConIA} disabled={!!ocupado || (sinUsos && !usoIniciado) || !paginas || excedeLimite}>
               {ocupado === 'ia' ? <Loader2 className="animate-spin" /> : <Sparkles />} Detectar con IA
             </Button>
           </div>
@@ -375,7 +387,7 @@ export default function PdfPrecios() {
             </label>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <Button onClick={generar} disabled={!!ocupado || (sinUsos && !usoIniciado)}>
+            <Button onClick={generar} disabled={!!ocupado || (sinUsos && !usoIniciado) || excedeLimite}>
               {ocupado === 'generando' ? <Loader2 className="animate-spin" /> : <Wand2 />} Generar PDF con precios
             </Button>
             <span className="text-xs text-muted-foreground">
