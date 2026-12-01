@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aCelda, incorporarPagina, nombresDeHoja, normalizarTabla, unirTablas, type Tabla } from './tablas'
+import { aCelda, columnasNumericas, incorporarPagina, nombresDeHoja, normalizarTabla, unirTablas, type Tabla } from './tablas'
 
 const t = (nombre: string, encabezados: string[], filas: string[][], paginas = [1]): Tabla => ({ nombre, encabezados, filas, paginas })
 
@@ -50,11 +50,24 @@ describe('nombresDeHoja', () => {
   })
 })
 
-describe('aCelda', () => {
-  it('convierte números y mantiene códigos como texto', () => {
-    expect(aCelda('1.500')).toEqual({ type: Number, value: 1500 })
-    expect(aCelda('00123')).toEqual({ type: String, value: '00123' })
-    expect(aCelda('')).toBeNull()
+describe('columnasNumericas y aCelda', () => {
+  it('una columna es numérica solo si todas sus celdas son números', () => {
+    const tabla = {
+      encabezados: ['Nro', 'VIN', 'Precio', 'Obs'],
+      filas: [
+        ['1', '240449', '$ 16.500', ''],
+        ['2', 'F10672', '$ 8.700', ''],
+        ['3', '062177', '', ''],
+      ],
+    }
+    expect(columnasNumericas(tabla)).toEqual([true, false, true, false])
+  })
+
+  it('convierte según la columna', () => {
+    expect(aCelda('1.500', true)).toEqual({ type: Number, value: 1500 })
+    expect(aCelda('240449', false)).toEqual({ type: String, value: '240449' })
+    expect(aCelda('00123', true)).toEqual({ type: String, value: '00123' })
+    expect(aCelda('', true)).toBeNull()
   })
 })
 

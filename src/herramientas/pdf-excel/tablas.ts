@@ -95,9 +95,30 @@ export function nombresDeHoja(nombres: string[]): string[] {
   })
 }
 
-/** Celda para write-excel-file: número si el texto es un número limpio, texto si no. */
-export function aCelda(valor: string): { type: NumberConstructor; value: number } | { type: StringConstructor; value: string } | null {
+/**
+ * Qué columnas van como número en Excel: solo las que tienen TODAS sus celdas (no vacías) con un
+ * número limpio. Si alguna celda no lo es (un código con letras o con ceros adelante), la columna
+ * entera queda como texto, para no mezclar tipos (ordenar, filtrar y BUSCARV fallan con mezclas).
+ */
+export function columnasNumericas(t: Pick<Tabla, 'encabezados' | 'filas'>): boolean[] {
+  return t.encabezados.map((_, c) => {
+    let alguna = false
+    for (const f of t.filas) {
+      const v = f[c] ?? ''
+      if (v === '') continue
+      if (aNumero(v) === null) return false
+      alguna = true
+    }
+    return alguna
+  })
+}
+
+/** Celda para write-excel-file: número si la columna es numérica, texto si no. */
+export function aCelda(
+  valor: string,
+  numerica: boolean,
+): { type: NumberConstructor; value: number } | { type: StringConstructor; value: string } | null {
   if (valor === '') return null
-  const n = aNumero(valor)
+  const n = numerica ? aNumero(valor) : null
   return n === null ? { type: String, value: valor } : { type: Number, value: n }
 }
